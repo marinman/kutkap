@@ -74,6 +74,8 @@ import {
 	Exchange01Icon,
 	KeyframeIcon,
 	MagicWand05Icon,
+	Link02Icon,
+	Unlink02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { uppercase } from "@/utils/string";
@@ -343,7 +345,7 @@ export function TimelineElement({
 	const sourceAudioLabel =
 		element.type === "video"
 			? getSourceAudioActionLabel({ element })
-			: "Extract audio";
+			: "Detach audio";
 	const isElementSourceAudioSeparated =
 		element.type === "video" && isSourceAudioSeparated({ element });
 	const hasKeyframes = elementKeyframes.length > 0;
@@ -450,7 +452,7 @@ export function TimelineElement({
 							icon={
 								<HugeiconsIcon
 									icon={
-										isElementSourceAudioSeparated ? ScissorIcon : ScissorIcon
+										isElementSourceAudioSeparated ? Link02Icon : Unlink02Icon
 									}
 								/>
 							}

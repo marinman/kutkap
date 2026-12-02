@@ -12,22 +12,21 @@ import { TextView } from "@/text/components/assets-view";
 import { EffectsView } from "@/effects/components/assets-view";
 import { TemplatesView } from "@/templates/components/assets-view";
 import { FaceSwapView } from "@/faceswap/components/assets-view";
+import { TransitionsView } from "@/transitions/components/assets-view";
+import { LibraryView } from "@/media/components/library-view";
 
 export function AssetsPanel() {
 	const { activeTab } = useAssetsPanelStore();
 
 	const viewMap: Record<Tab, React.ReactNode> = {
 		media: <MediaView />,
+		library: <LibraryView />,
 		templates: <TemplatesView />,
 		sounds: <SoundsView />,
 		text: <TextView />,
 		stickers: <StickersView />,
 		effects: <EffectsView />,
-		transitions: (
-			<div className="text-muted-foreground p-4">
-				Transitions view coming soon...
-			</div>
-		),
+		transitions: <TransitionsView />,
 		captions: <Captions />,
 		faceswap: <FaceSwapView />,
 		adjustment: (

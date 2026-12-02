@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
 	output: "standalone",
 	// Monorepo root; keeps the standalone build at .next/standalone/apps/web (used by the Kutkap desktop app).
 	outputFileTracingRoot: path.join(__dirname, "../.."),
+	// Same root for `next dev`; otherwise a package-lock.json in a parent folder becomes the root.
+	turbopack: { root: path.join(__dirname, "../..") },
 	images: {
 		remotePatterns: [
 			{

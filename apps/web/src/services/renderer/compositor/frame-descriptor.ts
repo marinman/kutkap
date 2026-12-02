@@ -36,9 +36,12 @@ export async function buildFrameDescriptor({
 }): Promise<{
 	frame: FrameDescriptor;
 	textures: TextureUploadDescriptor[];
+	/** Which frame items each top-level node produced: [start, end). */
+	itemRanges: Map<AnyBaseNode, [number, number]>;
 }> {
 	const items: FrameItemDescriptor[] = [];
 	const textures = new Map<string, TextureUploadDescriptor>();
+	const itemRanges = new Map<AnyBaseNode, [number, number]>();
 
 	await collectNode({
 		node,
@@ -46,6 +49,7 @@ export async function buildFrameDescriptor({
 		path: "root",
 		items,
 		textures,
+		itemRanges,
 	});
 
 	incrementCounter({ name: "frameItems", by: items.length });
@@ -61,6 +65,7 @@ export async function buildFrameDescriptor({
 			items,
 		},
 		textures: [...textures.values()],
+		itemRanges,
 	};
 }
 
@@ -70,15 +75,18 @@ async function collectNode({
 	path,
 	items,
 	textures,
+	itemRanges,
 }: {
 	node: AnyBaseNode;
 	renderer: CanvasRenderer;
 	path: string;
 	items: FrameItemDescriptor[];
 	textures: Map<string, TextureUploadDescriptor>;
+	itemRanges?: Map<AnyBaseNode, [number, number]>;
 }): Promise<void> {
 	if (node instanceof RootNode) {
 		for (let index = 0; index < node.children.length; index++) {
+			const start = items.length;
 			await collectNode({
 				node: node.children[index],
 				renderer,
@@ -86,6 +94,7 @@ async function collectNode({
 				items,
 				textures,
 			});
+			itemRanges?.set(node.children[index], [start, items.length]);
 		}
 		return;
 	}
@@ -355,7 +364,7 @@ function computeVisualTransform({
 	};
 }
 
-function fullCanvasTransform(
+export function fullCanvasTransform(
 	renderer: CanvasRenderer,
 ): QuadTransformDescriptor {
 	return {

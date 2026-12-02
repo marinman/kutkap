@@ -288,6 +288,12 @@ function resolveGroupMoveForDrop({
 
 // --- Controller ---
 
+export const MEDIA_DROP_ZONE_ATTRIBUTE = "data-media-drop-zone";
+export const CLIPS_DROPPED_ON_MEDIA_EVENT = "kutkap:clips-dropped-on-media";
+export type ClipsDroppedOnMediaDetail = {
+	elements: { trackId: string; elementId: string }[];
+};
+
 export class ElementInteractionController {
 	private session: Session = { kind: "idle" };
 	// True once the active gesture crossed the drag threshold. Read by
@@ -686,6 +692,26 @@ export class ElementInteractionController {
 		if (this.session.kind !== "dragging") return;
 
 		const { mousedown, drag } = this.session;
+
+		// Dropped on the Media panel: it turns the clips into new assets instead of moving them.
+		if (
+			document
+				.elementFromPoint(clientX, clientY)
+				?.closest(`[${MEDIA_DROP_ZONE_ATTRIBUTE}]`)
+		) {
+			window.dispatchEvent(
+				new CustomEvent<ClipsDroppedOnMediaDetail>(CLIPS_DROPPED_ON_MEDIA_EVENT, {
+					detail: {
+						elements: drag.moveGroup.members.map(({ trackId, elementId }) => ({
+							trackId,
+							elementId,
+						})),
+					},
+				}),
+			);
+			this.finishSession();
+			return;
+		}
 
 		// If the drag returned within the click threshold of its origin, treat
 		// this as a cancel rather than a commit — the user dragged then put the

@@ -128,6 +128,27 @@ function resolveEffectPassGroups({
 		});
 }
 
+/**
+ * Time into the clip, or null when it isn't on screen. During a transition
+ * (holdBefore / holdAfter) the clip stays on screen frozen on its first or last frame.
+ */
+function getHeldClipTime({
+	params,
+	time,
+}: {
+	params: VisualNodeParams;
+	time: number;
+}): number | null {
+	const clipTime = time - params.timeOffset;
+	if (
+		clipTime < -(params.holdBefore ?? 0) ||
+		clipTime >= params.duration + (params.holdAfter ?? 0)
+	) {
+		return null;
+	}
+	return Math.min(Math.max(clipTime, 0), Math.max(params.duration - 1, 0));
+}
+
 function resolveVisualState({
 	params,
 	context,
@@ -139,13 +160,13 @@ function resolveVisualState({
 	sourceWidth: number;
 	sourceHeight: number;
 }): ResolvedVisualNodeState | null {
-	const clipTime = context.time - params.timeOffset;
-	if (clipTime < 0 || clipTime >= params.duration) {
+	const clipTime = getHeldClipTime({ params, time: context.time });
+	if (clipTime === null) {
 		return null;
 	}
 
 	const localTime = getElementLocalTime({
-		timelineTime: context.time,
+		timelineTime: params.timeOffset + clipTime,
 		elementStartTime: params.timeOffset,
 		elementDuration: params.duration,
 	});
@@ -191,8 +212,8 @@ async function resolveVideoNode({
 	node: VideoNode;
 	context: ResolveContext;
 }): Promise<ResolvedVisualSourceNodeState | null> {
-	const clipTime = context.time - node.params.timeOffset;
-	if (clipTime < 0 || clipTime >= node.params.duration) {
+	const clipTime = getHeldClipTime({ params: node.params, time: context.time });
+	if (clipTime === null) {
 		return null;
 	}
 

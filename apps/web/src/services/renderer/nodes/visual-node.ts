@@ -16,6 +16,9 @@ export interface VisualNodeParams {
 	blendMode?: BlendMode;
 	effects?: Effect[];
 	masks?: Mask[];
+	/** Ticks the clip stays visible before it starts / after it ends (holding its first / last frame), for transitions. */
+	holdBefore?: number;
+	holdAfter?: number;
 }
 
 export interface ResolvedVisualNodeState {

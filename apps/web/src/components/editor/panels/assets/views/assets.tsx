@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { MediaDragOverlay } from "@/components/editor/panels/assets/drag-overlay";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
@@ -33,7 +33,15 @@ import { invokeAction } from "@/actions";
 import { processMediaAssets } from "@/media/processing";
 import { extractAudioFromVideoFile } from "@/media/extract-audio";
 import { UrlCapture } from "@/media/components/url-capture";
+import { CutFormatsDialog } from "@/media/components/cut-formats-dialog";
 import { showMediaUploadToast } from "@/media/upload-toast";
+import { useLibraryStore } from "@/media/library";
+import { clipToFile } from "@/media/clip-to-file";
+import {
+	CLIPS_DROPPED_ON_MEDIA_EVENT,
+	MEDIA_DROP_ZONE_ATTRIBUTE,
+	type ClipsDroppedOnMediaDetail,
+} from "@/timeline/controllers/element-interaction-controller";
 import {
 	SelectableItem,
 	SelectableSurface,
@@ -116,6 +124,45 @@ export function MediaView() {
 			setProgress(0);
 		}
 	};
+
+	// A clip dragged here from the timeline becomes its own asset: just the part the clip uses.
+	const addClipsAsAssets = async ({
+		elements,
+	}: ClipsDroppedOnMediaDetail) => {
+		const files: File[] = [];
+		for (const { element } of editor.timeline.getElementsWithTracks({ elements })) {
+			if (
+				element.type !== "video" &&
+				!(element.type === "audio" && element.sourceType === "upload")
+			) {
+				continue;
+			}
+			const asset = mediaFiles.find((item) => item.id === element.mediaId);
+			if (!asset) continue;
+			const toastId = toast.loading(`Trimming ${asset.name}…`);
+			try {
+				files.push(await clipToFile({ element, asset }));
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "Couldn't trim the clip");
+			} finally {
+				toast.dismiss(toastId);
+			}
+		}
+		if (files.length > 0) {
+			await processFiles({ files });
+		} else {
+			toast("Only video and audio clips can be added to Assets");
+		}
+	};
+
+	useEffect(() => {
+		const onDrop = (event: Event) =>
+			void addClipsAsAssets((event as CustomEvent<ClipsDroppedOnMediaDetail>).detail);
+		window.addEventListener(CLIPS_DROPPED_ON_MEDIA_EVENT, onDrop);
+		return () => window.removeEventListener(CLIPS_DROPPED_ON_MEDIA_EVENT, onDrop);
+	});
+
+	const [cutAsset, setCutAsset] = useState<MediaAsset | null>(null);
 
 	const handleExtractAudio = async ({ item }: { item: MediaAsset }) => {
 		try {
@@ -203,8 +250,14 @@ export function MediaView() {
 	return (
 		<>
 			<input {...fileInputProps} />
+			<CutFormatsDialog
+				asset={cutAsset}
+				onClose={() => setCutAsset(null)}
+				onFiles={(files) => processFiles({ files })}
+			/>
 
 			<PanelView
+				{...{ [MEDIA_DROP_ZONE_ATTRIBUTE]: "" }}
 				title="Assets"
 				actions={
 					<MediaActions
@@ -244,6 +297,7 @@ export function MediaView() {
 									mode={mediaViewMode}
 									onRemove={handleRemove}
 									onExtractAudio={handleExtractAudio}
+									onCutFormats={({ item }) => setCutAsset(item)}
 								/>
 							</SelectableSurface>
 						)}
@@ -324,10 +378,12 @@ function MediaItemWithContextMenu({
 	children,
 	onRemove,
 	onExtractAudio,
+	onCutFormats,
 }: {
 	item: MediaAsset;
 	children: React.ReactNode;
 	onExtractAudio: ({ item }: { item: MediaAsset }) => void;
+	onCutFormats: ({ item }: { item: MediaAsset }) => void;
 	onRemove: ({
 		event,
 		ids,
@@ -340,15 +396,39 @@ function MediaItemWithContextMenu({
 	const idsToDelete = isSelected(item.id) ? selectedIds : [item.id];
 	const deleteLabel =
 		idsToDelete.length > 1 ? `Delete ${idsToDelete.length} items` : "Delete";
+	const saveToLibrary = useLibraryStore((state) => state.save);
+
+	const handleSaveToLibrary = async () => {
+		try {
+			const result = await saveToLibrary({ asset: item });
+			toast.success(
+				result === "duplicate"
+					? `${item.name} is already in your library`
+					: `Saved ${item.name} to your library`,
+			);
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "Couldn't save to library",
+			);
+		}
+	};
 
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent>
 				<ContextMenuItem>Export clips</ContextMenuItem>
+				<ContextMenuItem onClick={() => void handleSaveToLibrary()}>
+					Save to library
+				</ContextMenuItem>
 				{item.type === "video" && item.hasAudio !== false && (
 					<ContextMenuItem onClick={() => onExtractAudio({ item })}>
 						Extract audio
+					</ContextMenuItem>
+				)}
+				{item.type === "video" && (
+					<ContextMenuItem onClick={() => onCutFormats({ item })}>
+						Cut into formats…
 					</ContextMenuItem>
 				)}
 				<ContextMenuItem
@@ -369,10 +449,12 @@ function MediaItemList({
 	mode,
 	onRemove,
 	onExtractAudio,
+	onCutFormats,
 }: {
 	items: MediaAsset[];
 	mode: MediaViewMode;
 	onExtractAudio: ({ item }: { item: MediaAsset }) => void;
+	onCutFormats: ({ item }: { item: MediaAsset }) => void;
 	onRemove: ({
 		event,
 		ids,
@@ -395,6 +477,7 @@ function MediaItemList({
 					item={item}
 					onRemove={onRemove}
 					onExtractAudio={onExtractAudio}
+					onCutFormats={onCutFormats}
 					key={item.id}
 				>
 					<SelectableItem className={cn(!isGrid && "w-full")} id={item.id}>
@@ -467,7 +550,7 @@ function MediaTypePlaceholder({
 	);
 }
 
-function MediaPreview({
+export function MediaPreview({
 	item,
 	variant = "grid",
 }: {

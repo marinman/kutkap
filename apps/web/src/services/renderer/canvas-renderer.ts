@@ -4,6 +4,7 @@ import { createCanvasSurface } from "./canvas-utils";
 import { buildFrameDescriptor } from "./compositor/frame-descriptor";
 import { wasmCompositor } from "./compositor/wasm-compositor";
 import { resolveRenderTree } from "./resolve";
+import { applyTransitions } from "./transitions";
 import {
 	measureSpanAsync,
 	measureSpanSync,
@@ -55,7 +56,7 @@ export class CanvasRenderer {
 			name: "resolve",
 			fn: () => resolveRenderTree({ node, renderer: this, time }),
 		});
-		const { frame, textures } = await measureSpanAsync({
+		const { frame, textures, itemRanges } = await measureSpanAsync({
 			name: "buildFrame",
 			fn: () => buildFrameDescriptor({ node, renderer: this }),
 		});
@@ -67,9 +68,16 @@ export class CanvasRenderer {
 			name: "syncTextures",
 			fn: () => wasmCompositor.syncTextures(textures),
 		});
+		const finalFrame = await applyTransitions({
+			node,
+			time,
+			frame,
+			itemRanges,
+			renderer: this,
+		});
 		measureSpanSync({
 			name: "renderFrame",
-			fn: () => wasmCompositor.render(frame),
+			fn: () => wasmCompositor.render(finalFrame),
 		});
 	}
 

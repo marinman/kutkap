@@ -10,12 +10,19 @@ const redis = new Redis({
 export const baseRateLimit = new Ratelimit({
 	redis,
 	limiter: Ratelimit.slidingWindow(100, "1 m"), // 100 requests per minute
-	analytics: true,
+	analytics: false,
 	prefix: "rate-limit",
+	// Allow the request if Redis doesn't answer quickly (Kutkap runs locally without it).
+	timeout: 300,
 });
 
 export async function checkRateLimit({ request }: { request: Request }) {
 	const ip = request.headers.get("x-forwarded-for") ?? "anonymous";
-	const { success } = await baseRateLimit.limit(ip);
-	return { success, limited: !success };
+	try {
+		const { success } = await baseRateLimit.limit(ip);
+		return { success, limited: !success };
+	} catch {
+		// Kutkap runs locally without the Upstash Redis this needs; don't fail every request over it.
+		return { success: true, limited: false };
+	}
 }

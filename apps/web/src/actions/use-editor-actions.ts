@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useTimelineStore } from "@/timeline/timeline-store";
 import { useActionHandler } from "@/actions/use-action-handler";
 import { useEditor } from "@/editor/use-editor";
@@ -16,7 +17,12 @@ import {
 	ZERO_MEDIA_TIME,
 } from "@/wasm";
 import { useKeyframeSelection } from "@/timeline/hooks/element/use-keyframe-selection";
-import { getElementsAtTime, hasMediaId } from "@/timeline";
+import {
+	getElementsAtTime,
+	hasMediaId,
+	type TimelineElement,
+	type VideoElement,
+} from "@/timeline";
 import { cancelInteraction } from "@/editor/cancel-interaction";
 import { invokeAction } from "@/actions";
 import { canToggleSourceAudio } from "@/timeline/audio-separation";
@@ -330,6 +336,64 @@ export function useEditorActions() {
 				default:
 					return;
 			}
+		},
+		undefined,
+	);
+
+	useActionHandler(
+		"align-audio-to-video",
+		() => {
+			if (selectedElements.length !== 1) return;
+			const selected = editor.timeline.getElementsWithTracks({
+				elements: selectedElements,
+			})[0];
+			if (!selected || selected.element.type !== "audio") {
+				toast("Select an audio clip first");
+				return;
+			}
+			const audio = selected.element;
+			const { main, overlay } = editor.scenes.getActiveScene().tracks;
+			const audioEnd = audio.startTime + audio.duration;
+			// The video clip above that overlaps this audio the most; else the nearest one starting before it.
+			const videos = [main, ...overlay]
+				.flatMap((track): TimelineElement[] => track.elements)
+				.filter((element): element is VideoElement => element.type === "video");
+			const overlap = (video: (typeof videos)[number]) =>
+				Math.min(audioEnd, video.startTime + video.duration) -
+				Math.max(audio.startTime, video.startTime);
+			const target =
+				videos
+					.filter((video) => overlap(video) > 0)
+					.sort((a, b) => overlap(b) - overlap(a))[0] ??
+				videos
+					.filter((video) => video.startTime <= audio.startTime)
+					.sort((a, b) => b.startTime - a.startTime)[0];
+			if (!target) {
+				toast("No video clip above this audio");
+				return;
+			}
+			if (target.startTime === audio.startTime) return;
+			const newEnd = target.startTime + audio.duration;
+			const blocked = selected.track.elements.some(
+				(other) =>
+					other.id !== audio.id &&
+					other.startTime < newEnd &&
+					other.startTime + other.duration > target.startTime,
+			);
+			if (blocked) {
+				toast("Another clip on this audio track is in the way");
+				return;
+			}
+			editor.timeline.moveElements({
+				moves: [
+					{
+						sourceTrackId: selected.track.id,
+						targetTrackId: selected.track.id,
+						elementId: audio.id,
+						newStartTime: target.startTime,
+					},
+				],
+			});
 		},
 		undefined,
 	);

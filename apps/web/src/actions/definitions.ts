@@ -102,6 +102,10 @@ export const ACTIONS = {
 		description: "Extract or recover source audio",
 		category: "editing",
 	},
+	"align-audio-to-video": {
+		description: "Move the selected audio clip to the start of the video clip above it",
+		category: "editing",
+	},
 	"select-all": {
 		description: "Select all elements",
 		category: "selection",
@@ -163,6 +167,7 @@ const ACTION_DEFAULT_SHORTCUTS = [
 	["goto-start", ["home", "enter"]],
 	["goto-end", ["end"]],
 	["split", ["s"]],
+	["align-audio-to-video", ["a"]],
 	["split-left", ["q"]],
 	["split-right", ["w"]],
 	["delete-selected", ["backspace", "delete"]],

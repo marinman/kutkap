@@ -1,6 +1,6 @@
 import type { SceneTracks, TimelineTrack } from "@/timeline";
 import type { MediaAsset } from "@/media/types";
-import { RootNode } from "./nodes/root-node";
+import { RootNode, type SceneTransition } from "./nodes/root-node";
 import { VideoNode } from "./nodes/video-node";
 import { ImageNode } from "./nodes/image-node";
 import { TextNode } from "./nodes/text-node";
@@ -17,6 +17,7 @@ import {
 	readBlendModeFromParams,
 	readOpacityFromParams,
 } from "@/rendering";
+import { TICKS_PER_SECOND } from "@/wasm";
 
 const PREVIEW_MAX_IMAGE_SIZE = 2048;
 
@@ -35,11 +36,13 @@ function buildTrackNodes({
 	mediaMap,
 	canvasSize,
 	isPreview,
+	nodeByElementId,
 }: {
 	tracks: TimelineTrack[];
 	mediaMap: Map<string, MediaAsset>;
 	canvasSize: TCanvasSize;
 	isPreview?: boolean;
+	nodeByElementId: Map<string, VideoNode | ImageNode>;
 }): AnyBaseNode[] {
 	const nodes: AnyBaseNode[] = [];
 
@@ -66,8 +69,7 @@ function buildTrackNodes({
 				}
 
 				if (element.type === "video" && mediaAsset.type === "video") {
-					nodes.push(
-						new VideoNode({
+					const node = new VideoNode({
 							mediaId: mediaAsset.id,
 							url: mediaAsset.url,
 							file: mediaAsset.file,
@@ -82,12 +84,12 @@ function buildTrackNodes({
 							blendMode: readBlendModeFromParams({ params: element.params }),
 							effects: element.effects ?? [],
 							masks: element.masks ?? [],
-						}),
-					);
+						});
+					nodes.push(node);
+					nodeByElementId.set(element.id, node);
 				}
 				if (element.type === "image" && mediaAsset.type === "image") {
-					nodes.push(
-						new ImageNode({
+					const node = new ImageNode({
 							url: mediaAsset.url,
 							duration: element.duration,
 							timeOffset: element.startTime,
@@ -102,8 +104,9 @@ function buildTrackNodes({
 							...(isPreview && {
 								maxSourceSize: PREVIEW_MAX_IMAGE_SIZE,
 							}),
-						}),
-					);
+						});
+					nodes.push(node);
+					nodeByElementId.set(element.id, node);
 				}
 			}
 
@@ -163,6 +166,56 @@ function buildTrackNodes({
 	}
 
 	return nodes;
+}
+
+// Clips closer than this (in ticks) count as touching.
+const CUT_TOLERANCE = TICKS_PER_SECOND / 1000;
+
+/**
+ * Finds clips with a transition into the clip right after them on the same
+ * track, and lets both clips stay on screen (frozen on their edge frame) for
+ * half the transition on the other side of the cut.
+ */
+function buildTransitions({
+	tracks,
+	nodeByElementId,
+}: {
+	tracks: TimelineTrack[];
+	nodeByElementId: Map<string, VideoNode | ImageNode>;
+}): SceneTransition[] {
+	const transitions: SceneTransition[] = [];
+	for (const track of tracks) {
+		const elements = getVisibleSortedElements({ track });
+		for (let index = 0; index < elements.length - 1; index++) {
+			const outgoing = elements[index];
+			const incoming = elements[index + 1];
+			if (outgoing.type !== "video" && outgoing.type !== "image") continue;
+			const transition = outgoing.transitionOut;
+			const from = nodeByElementId.get(outgoing.id);
+			const to = nodeByElementId.get(incoming.id);
+			if (!transition || !from || !to) continue;
+
+			const cut = outgoing.startTime + outgoing.duration;
+			if (Math.abs(incoming.startTime - cut) > CUT_TOLERANCE) continue;
+			const half = Math.min(
+				(transition.duration * TICKS_PER_SECOND) / 2,
+				outgoing.duration / 2,
+				incoming.duration / 2,
+			);
+			if (half <= 0) continue;
+
+			from.params.holdAfter = half;
+			to.params.holdBefore = half;
+			transitions.push({
+				from,
+				to,
+				type: transition.type,
+				start: cut - half,
+				end: cut + half,
+			});
+		}
+	}
+	return transitions;
 }
 
 function buildBlurBackgroundNodes({
@@ -241,11 +294,17 @@ export function buildScene({
 	const orderedTracksBottomToTop = visibleTracks.slice().reverse();
 	const mainTrack = tracks.main.hidden ? undefined : tracks.main;
 
+	const nodeByElementId = new Map<string, VideoNode | ImageNode>();
 	const allNodes = buildTrackNodes({
 		tracks: orderedTracksBottomToTop,
 		mediaMap,
 		canvasSize,
 		isPreview,
+		nodeByElementId,
+	});
+	rootNode.transitions = buildTransitions({
+		tracks: orderedTracksBottomToTop,
+		nodeByElementId,
 	});
 
 	if (background.type === "blur") {

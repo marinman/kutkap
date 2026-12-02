@@ -1,6 +1,20 @@
 import { LOCAL_SERVICE_URL } from "@/services/transcription/local-service";
 
-export type FaceSwapMode = "main" | "everyone";
+/** One FaceFusion option, read from FaceFusion's own argument parser. */
+export interface FaceFusionOption {
+	flag: string;
+	choices: (string | number)[] | null;
+	default: unknown;
+	multiple: boolean;
+	type: string | null;
+}
+
+export interface FaceFusionOptions {
+	processors: string[];
+	options: Record<string, FaceFusionOption>;
+}
+
+export type OptionValue = string | number | (string | number)[];
 
 export interface FaceSwapStatus {
 	available: boolean;
@@ -36,6 +50,12 @@ export async function fetchFaceSwapStatus(): Promise<FaceSwapStatus | null> {
 	}
 }
 
+export async function fetchFaceFusionOptions(): Promise<FaceFusionOptions> {
+	const response = await fetch(`${LOCAL_SERVICE_URL}/api/faceswap/options`);
+	if (!response.ok) throw new Error(await readError({ response }));
+	return response.json();
+}
+
 export async function openFaceFusion(): Promise<void> {
 	const response = await fetch(`${LOCAL_SERVICE_URL}/api/faceswap/open`, {
 		method: "POST",
@@ -44,21 +64,27 @@ export async function openFaceFusion(): Promise<void> {
 }
 
 export async function startFaceSwap({
-	source,
 	target,
-	mode,
-	enhance,
+	source,
+	audio,
+	processors,
+	options,
+	fast,
 }: {
-	source: File;
 	target: File;
-	mode: FaceSwapMode;
-	enhance: boolean;
+	source: File | null;
+	audio: File | null;
+	processors: string[];
+	options: Record<string, OptionValue>;
+	fast: boolean;
 }): Promise<string> {
 	const form = new FormData();
-	form.append("source", source);
 	form.append("target", target);
-	form.append("mode", mode);
-	form.append("enhance", String(enhance));
+	if (source) form.append("source", source);
+	if (audio) form.append("audio", audio);
+	form.append("processors", processors.join(","));
+	form.append("options", JSON.stringify(options));
+	form.append("fast", String(fast));
 	const response = await fetch(`${LOCAL_SERVICE_URL}/api/faceswap`, {
 		method: "POST",
 		body: form,

@@ -1,5 +1,6 @@
 """Reel Template Maker API + static UI. Run: uvicorn reel_templates.main:app --port 3518"""
 
+import json
 import re
 import shutil
 import tempfile
@@ -13,7 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import analyze, downloader, export, faceswap, insights, llm, store
+from . import analyze, cuts, downloader, export, faceswap, insights, llm, store
 from .config import DATA_DIR, LONG_VIDEO_SECONDS, ensure_dirs, load_settings, save_settings
 from .jobs import UserFacingError, get_job, start_job
 
@@ -262,25 +263,59 @@ def faceswap_status():
     return faceswap.status()
 
 
+FACESWAP_AUDIO_TYPES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+
+
+@app.get("/api/faceswap/options")
+def faceswap_options():
+    try:
+        return faceswap.options()
+    except UserFacingError as error:
+        raise _error(503, str(error)) from error
+
+
 @app.post("/api/faceswap")
 def start_faceswap(
-    source: UploadFile = File(...),
     target: UploadFile = File(...),
-    mode: str = Form("main"),
-    enhance: bool = Form(True),
+    source: UploadFile | None = File(None),
+    audio: UploadFile | None = File(None),
+    processors: str = Form("face_swapper"),
+    options: str = Form("{}"),
+    fast: bool = Form(True),
 ):
-    if mode not in ("main", "everyone"):
-        raise _error(400, "Choose who to replace: the main face or everyone.")
+    chosen = [p for p in processors.split(",") if p]
+    if not chosen or any(p not in faceswap.PROCESSORS for p in chosen):
+        raise _error(400, "Pick at least one tool.")
+    if "face_swapper" in chosen and source is None:
+        raise _error(400, "Add a face photo first.")
+    if "lip_syncer" in chosen and audio is None:
+        raise _error(400, "Lip sync needs an audio file.")
+    try:
+        raw_options = json.loads(options)
+        if not isinstance(raw_options, dict):
+            raise ValueError
+        validated = faceswap.validate_options(raw_options)
+    except ValueError as error:
+        raise _error(400, "Options must be a JSON object.") from error
+    except UserFacingError as error:
+        raise _error(400, str(error)) from error
     if faceswap.status()["busy"]:
         raise _error(409, "Another face swap is still running. Wait for it to finish.")
     folder = faceswap.FACESWAP_DIR / uuid.uuid4().hex
     folder.mkdir(parents=True)
-    source_path = _save_upload(source, folder, "face", FACESWAP_IMAGE_TYPES)
+    sources = []
+    if source is not None:
+        sources.append(_save_upload(source, folder, "face", FACESWAP_IMAGE_TYPES))
+    if audio is not None:
+        sources.append(_save_upload(audio, folder, "audio", FACESWAP_AUDIO_TYPES))
     target_stem = re.sub(r"[^\w .-]+", "", Path(target.filename or "target").stem)[:60] or "target"
     target_path = _save_upload(target, folder, target_stem, FACESWAP_TARGET_TYPES)
+    ordered = [p for p in faceswap.PROCESSORS if p in chosen]
     job_id = start_job(
         "faceswap",
-        lambda jid: faceswap.run(jid, source_path, target_path, mode=mode, enhance=enhance),
+        lambda jid: faceswap.run(
+            jid, target_path, sources=sources, processors=ordered, options=validated, fast=fast,
+        ),
     )
     return {"job_id": job_id}
 
@@ -290,6 +325,41 @@ def open_facefusion():
     if not faceswap.open_ui():
         raise _error(404, "FaceFusion.app wasn't found in ~/Applications.")
     return {"url": faceswap.FACEFUSION_UI_URL}
+
+
+# Cut into formats (used by the Kutkap editor's Media panel) --------------------
+
+CUT_VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+
+
+@app.post("/api/cut")
+def start_cut(
+    file: UploadFile = File(...),
+    start: str = Form(...),
+    end: str = Form(...),
+    formats: str = Form("original,vertical,instagram"),
+    fit: str = Form("fill"),
+):
+    """Cuts start..end from the uploaded video and renders each requested format."""
+    try:
+        start_s, end_s = cuts.parse_timestamp(start), cuts.parse_timestamp(end)
+    except UserFacingError as error:
+        raise _error(400, str(error)) from error
+    if end_s <= start_s:
+        raise _error(400, "The end time has to be after the start time.")
+    wanted = [f for f in formats.split(",") if f]
+    if not wanted or any(f not in cuts.FORMATS for f in wanted):
+        raise _error(400, "Pick at least one format.")
+    if fit not in cuts.FIT_MODES:
+        raise _error(400, "Fit must be fill or blur.")
+    folder = cuts.CUTS_DIR / uuid.uuid4().hex
+    folder.mkdir(parents=True)
+    stem = re.sub(r"[^\w .-]+", "", Path(file.filename or "clip").stem)[:50] or "clip"
+    source = _save_upload(file, folder, f"{stem}-source", CUT_VIDEO_TYPES)
+    job_id = start_job(
+        "cut", lambda jid: cuts.cut(jid, source, start=start_s, end=end_s, formats=wanted, fit=fit)
+    )
+    return {"job_id": job_id}
 
 
 @app.post("/api/jobs/{job_id}/cancel")
@@ -344,7 +414,7 @@ def ollama_models():
 # Files + UI --------------------------------------------------------------------
 
 # Only media folders are served, never settings.json or the downloads index.
-for _folder in ("downloads", "captures", "faceswap", "frames", "templates/audio"):
+for _folder in ("downloads", "captures", "cuts", "faceswap", "frames", "templates/audio"):
     (DATA_DIR / _folder).mkdir(parents=True, exist_ok=True)
     app.mount(f"/files/{_folder}", StaticFiles(directory=DATA_DIR / _folder), name=f"files-{_folder}")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

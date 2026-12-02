@@ -7,7 +7,7 @@ import {
 	cancelFaceSwap,
 	startFaceSwap,
 	waitForFaceSwap,
-	type FaceSwapMode,
+	type OptionValue,
 } from "./api";
 
 type FaceSwapRun =
@@ -21,10 +21,12 @@ interface FaceSwapStore {
 	setPreferredTargetId: (id: string | null) => void;
 	start: (params: {
 		editor: EditorCore;
-		source: File;
 		target: File;
-		mode: FaceSwapMode;
-		enhance: boolean;
+		source: File | null;
+		audio: File | null;
+		processors: string[];
+		options: Record<string, OptionValue>;
+		fast: boolean;
 	}) => Promise<void>;
 	cancel: () => Promise<void>;
 }
@@ -38,13 +40,13 @@ export const useFaceSwapStore = create<FaceSwapStore>()((set, get) => ({
 	preferredTargetId: null,
 	setPreferredTargetId: (id) => set({ preferredTargetId: id }),
 
-	start: async ({ editor, source, target, mode, enhance }) => {
+	start: async ({ editor, target, ...params }) => {
 		const projectId = editor.project.getActive().metadata.id;
 		set({
 			run: { status: "running", jobId: null, progress: 0, message: "Uploading…" },
 		});
 		try {
-			const jobId = await startFaceSwap({ source, target, mode, enhance });
+			const jobId = await startFaceSwap({ target, ...params });
 			set({
 				run: { status: "running", jobId, progress: 0, message: "Starting…" },
 			});
@@ -55,7 +57,7 @@ export const useFaceSwapStore = create<FaceSwapStore>()((set, get) => ({
 			});
 
 			const response = await fetch(serviceFileUrl({ path: result.file }));
-			if (!response.ok) throw new Error("Couldn't load the face swap result");
+			if (!response.ok) throw new Error("Couldn't load the FaceFusion result");
 			const blob = await response.blob();
 			const file = new File([blob], result.filename, {
 				type: target.type || blob.type,
@@ -64,7 +66,7 @@ export const useFaceSwapStore = create<FaceSwapStore>()((set, get) => ({
 			if (!asset) throw new Error("Couldn't import the face swap result");
 			await editor.media.addMediaAsset({ projectId, asset });
 
-			toast.success("Face swap finished", {
+			toast.success("FaceFusion finished", {
 				description: `${result.filename} was added to Media.`,
 			});
 			set({ run: { status: "idle", error: null } });

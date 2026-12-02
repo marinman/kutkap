@@ -122,6 +122,7 @@ export interface VideoElement extends BaseTimelineElement {
 	retime?: RetimeConfig;
 	effects?: Effect[];
 	masks?: Mask[];
+	transitionOut?: ClipTransition;
 }
 
 export interface ImageElement extends BaseTimelineElement {
@@ -130,6 +131,15 @@ export interface ImageElement extends BaseTimelineElement {
 	hidden?: boolean;
 	effects?: Effect[];
 	masks?: Mask[];
+	transitionOut?: ClipTransition;
+}
+
+/** A gl-transitions shader played across the cut from this clip into the next one on its track. */
+export interface ClipTransition {
+	/** gl-transitions name, e.g. "Fade". */
+	type: string;
+	/** Seconds, centred on the cut. */
+	duration: number;
 }
 
 export interface TextElement extends BaseTimelineElement {

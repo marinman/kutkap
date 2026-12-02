@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -38,14 +38,21 @@ import { HugeiconsIcon } from "@hugeicons/react";
 export function SoundsView() {
 	return (
 		<div className="flex h-full flex-col">
-			<Tabs defaultValue="sound-effects" className="flex h-full flex-col">
+			<Tabs defaultValue="built-in" className="flex h-full flex-col">
 				<div className="px-3 pt-4 pb-0">
 					<TabsList>
-						<TabsTrigger value="sound-effects">Sound effects</TabsTrigger>
+						<TabsTrigger value="built-in">Built-in</TabsTrigger>
+						<TabsTrigger value="sound-effects">Freesound</TabsTrigger>
 						<TabsTrigger value="saved">Saved</TabsTrigger>
 					</TabsList>
 				</div>
 				<Separator className="my-4" />
+				<TabsContent
+					value="built-in"
+					className="mt-0 flex min-h-0 flex-1 flex-col p-5 pt-0"
+				>
+					<BuiltInSoundsView />
+				</TabsContent>
 				<TabsContent
 					value="sound-effects"
 					className="mt-0 flex min-h-0 flex-1 flex-col p-5 pt-0"
@@ -59,6 +66,130 @@ export function SoundsView() {
 					<SavedSoundsView />
 				</TabsContent>
 			</Tabs>
+		</div>
+	);
+}
+
+interface BuiltInSound {
+	pack: string;
+	name: string;
+	path: string;
+	duration: number;
+}
+
+/** Kenney's CC0 packs, shipped in public/sounds/kenney (works offline). */
+function BuiltInSoundsView() {
+	const [sounds, setSounds] = useState<SoundEffect[]>([]);
+	const [query, setQuery] = useState("");
+	const [pack, setPack] = useState<string | null>(null);
+	const [playingId, setPlayingId] = useState<number | null>(null);
+	const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(
+		null,
+	);
+
+	useEffect(() => {
+		fetch("/sounds/kenney/manifest.json")
+			.then((response) => response.json())
+			.then((list: BuiltInSound[]) =>
+				setSounds(
+					list.map((sound, index) => ({
+						// Negative ids never clash with Freesound ids in Saved.
+						id: -(index + 1),
+						name: sound.name,
+						description: "",
+						url: "",
+						previewUrl: sound.path,
+						duration: sound.duration,
+						filesize: 0,
+						type: "ogg",
+						channels: 0,
+						bitrate: 0,
+						bitdepth: 0,
+						samplerate: 0,
+						username: `Kenney · ${sound.pack}`,
+						tags: [sound.pack],
+						license: "CC0",
+						created: "",
+						downloads: 0,
+						rating: 0,
+						ratingCount: 0,
+					})),
+				),
+			)
+			.catch((error) => console.error("Failed to load built-in sounds:", error));
+	}, []);
+
+	useEffect(() => () => audioElement?.pause(), [audioElement]);
+
+	const packs = useMemo(
+		() => [...new Set(sounds.map((sound) => sound.tags[0]))],
+		[sounds],
+	);
+	const shown = useMemo(() => {
+		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+		return sounds.filter(
+			(sound) =>
+				(!pack || sound.tags[0] === pack) &&
+				words.every((word) =>
+					`${sound.name} ${sound.tags[0]}`.toLowerCase().includes(word),
+				),
+		);
+	}, [sounds, query, pack]);
+
+	const playSound = ({ sound }: { sound: SoundEffect }) => {
+		audioElement?.pause();
+		if (playingId === sound.id || !sound.previewUrl) {
+			setPlayingId(null);
+			return;
+		}
+		const audio = new Audio(sound.previewUrl);
+		audio.addEventListener("ended", () => setPlayingId(null));
+		audio.play().catch(() => setPlayingId(null));
+		setAudioElement(audio);
+		setPlayingId(sound.id);
+	};
+
+	return (
+		<div className="mt-1 flex h-full flex-col gap-4">
+			<Input
+				placeholder="Search built-in sounds"
+				className="w-full"
+				containerClassName="w-full"
+				value={query}
+				onChange={({ currentTarget }) => setQuery(currentTarget.value)}
+				showClearIcon
+				onClear={() => setQuery("")}
+			/>
+			<div className="flex flex-wrap gap-1.5">
+				{[null, ...packs].map((name) => (
+					<Button
+						key={name ?? "all"}
+						variant={pack === name ? "default" : "outline"}
+						size="sm"
+						className="h-7 px-2.5 text-xs"
+						onClick={() => setPack(name)}
+					>
+						{name ?? "All"}
+					</Button>
+				))}
+			</div>
+			<div className="relative h-full overflow-hidden">
+				<ScrollArea className="h-full flex-1">
+					<div className="flex flex-col gap-4">
+						{shown.map((sound) => (
+							<AudioItem
+								key={sound.id}
+								sound={sound}
+								isPlaying={playingId === sound.id}
+								onPlay={playSound}
+							/>
+						))}
+						{sounds.length > 0 && shown.length === 0 && (
+							<div className="text-muted-foreground text-sm">No sounds found</div>
+						)}
+					</div>
+				</ScrollArea>
+			</div>
 		</div>
 	);
 }
