@@ -225,6 +225,7 @@ export function FaceSwapView() {
 			<div className="flex flex-col gap-4 pb-3">
 				<section className="flex flex-col gap-2">
 					<Label>Video or image to change</Label>
+					<p className="text-muted-foreground -mt-1 text-[11px]">Click a selected item again to unselect it.</p>
 					{targets.length === 0 ? (
 						<p className="text-muted-foreground text-xs">
 							Import a video or image in Media first.
@@ -236,7 +237,7 @@ export function FaceSwapView() {
 									key={asset.id}
 									asset={asset}
 									isSelected={targetId === asset.id}
-									onClick={() => setTargetId(asset.id)}
+									onClick={() => setTargetId(targetId === asset.id ? null : asset.id)}
 								/>
 							))}
 						</div>
@@ -277,8 +278,9 @@ export function FaceSwapView() {
 												disabled={isRunning}
 												onPickAsset={(id) => {
 													setUploadedFace(null);
-													setFaceId(id);
+													setFaceId(!uploadedFace && faceId === id ? null : id);
 												}}
+												onClearUpload={() => setUploadedFace(null)}
 												onUpload={() => faceInputRef.current?.click()}
 											/>
 										)}
@@ -290,8 +292,9 @@ export function FaceSwapView() {
 												disabled={isRunning}
 												onPickAsset={(id) => {
 													setUploadedAudio(null);
-													setAudioId(id);
+													setAudioId(!uploadedAudio && audioId === id ? null : id);
 												}}
+												onClearUpload={() => setUploadedAudio(null)}
 												onUpload={() => audioInputRef.current?.click()}
 											/>
 										)}
@@ -601,6 +604,7 @@ function FacePicker({
 	disabled,
 	onPickAsset,
 	onUpload,
+	onClearUpload,
 }: {
 	images: MediaAsset[];
 	uploadedFace: File | null;
@@ -609,6 +613,7 @@ function FacePicker({
 	disabled: boolean;
 	onPickAsset: (id: string) => void;
 	onUpload: () => void;
+	onClearUpload: () => void;
 }) {
 	return (
 		<div className="flex flex-col gap-1.5">
@@ -620,7 +625,7 @@ function FacePicker({
 							label={uploadedFace.name}
 							src={uploadedFaceUrl ?? undefined}
 							isSelected
-							onClick={() => undefined}
+							onClick={onClearUpload}
 						/>
 					)}
 					{images.map((asset) => (
@@ -648,6 +653,7 @@ function AudioPicker({
 	disabled,
 	onPickAsset,
 	onUpload,
+	onClearUpload,
 }: {
 	audios: MediaAsset[];
 	uploadedAudio: File | null;
@@ -655,14 +661,20 @@ function AudioPicker({
 	disabled: boolean;
 	onPickAsset: (id: string) => void;
 	onUpload: () => void;
+	onClearUpload: () => void;
 }) {
 	return (
 		<div className="flex flex-col gap-1">
 			<p className="text-muted-foreground text-[11px]">Audio to match</p>
 			{uploadedAudio && (
-				<p className="border-primary bg-accent truncate rounded border px-2 py-1 text-xs">
+				<button
+					type="button"
+					aria-pressed
+					onClick={onClearUpload}
+					className="border-primary bg-accent truncate rounded border px-2 py-1 text-left text-xs"
+				>
 					{uploadedAudio.name}
-				</p>
+				</button>
 			)}
 			{audios.map((asset) => (
 				<button
