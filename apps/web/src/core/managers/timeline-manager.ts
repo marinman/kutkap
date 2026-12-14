@@ -726,6 +726,10 @@ export class TimelineManager {
 				const mergedOverlay = {
 					...existingOverlay,
 					...elementUpdates,
+					...(existingOverlay?.params &&
+						elementUpdates.params && {
+							params: { ...existingOverlay.params, ...elementUpdates.params },
+						}),
 				} as Partial<TimelineElement>;
 				this.previewOverlay.set(elementId, mergedOverlay);
 			}
@@ -781,9 +785,17 @@ export class TimelineManager {
 
 			const nextElements = track.elements.map((element) => {
 				const overlay = this.previewOverlay.get(element.id);
-				return overlay
-					? ({ ...element, ...overlay } as TimelineElement)
-					: element;
+				if (!overlay) return element;
+				// Partial param updates (e.g. just `content`) must not wipe the other params.
+				const params =
+					"params" in element && overlay.params
+						? { ...element.params, ...overlay.params }
+						: undefined;
+				return {
+					...element,
+					...overlay,
+					...(params && { params }),
+				} as TimelineElement;
 			});
 
 			return { ...track, elements: nextElements } as TTrack;

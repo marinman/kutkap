@@ -213,6 +213,15 @@ function PreviewCanvas({
 
 	useRafLoop(render);
 
+	// Google Fonts arrive after the first frame; redraw so text isn't stuck in the fallback font.
+	useEffect(() => {
+		const redraw = () => {
+			lastFrameRef.current = -1;
+		};
+		document.fonts.addEventListener("loadingdone", redraw);
+		return () => document.fonts.removeEventListener("loadingdone", redraw);
+	}, []);
+
 	useEffect(() => {
 		const container = viewportRef.current;
 		if (!container) return;

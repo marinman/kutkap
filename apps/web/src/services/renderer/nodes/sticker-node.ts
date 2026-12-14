@@ -34,6 +34,8 @@ export function loadStickerSource({
 		});
 
 		const image = new Image();
+		// Emoji/icon stickers come from another origin; WebGL needs CORS to use them.
+		image.crossOrigin = "anonymous";
 
 		await new Promise<void>((resolve, reject) => {
 			image.onload = () => resolve();

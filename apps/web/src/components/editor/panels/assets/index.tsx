@@ -14,6 +14,8 @@ import { TemplatesView } from "@/templates/components/assets-view";
 import { FaceSwapView } from "@/faceswap/components/assets-view";
 import { TransitionsView } from "@/transitions/components/assets-view";
 import { LibraryView } from "@/media/components/library-view";
+import { PanelView } from "./views/base-panel";
+import { BackgroundContent } from "./views/settings/background";
 
 export function AssetsPanel() {
 	const { activeTab } = useAssetsPanelStore();
@@ -25,6 +27,11 @@ export function AssetsPanel() {
 		sounds: <SoundsView />,
 		text: <TextView />,
 		stickers: <StickersView />,
+		backgrounds: (
+			<PanelView title="Backgrounds">
+				<BackgroundContent />
+			</PanelView>
+		),
 		effects: <EffectsView />,
 		transitions: <TransitionsView />,
 		captions: <Captions />,

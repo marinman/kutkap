@@ -1,13 +1,16 @@
 import { stickersRegistry } from "../registry";
 import type { StickerProvider } from "@/stickers/types";
 import { flagsProvider } from "./flags";
+import { emojiProvider, iconsProvider } from "./iconify";
 import { logosProvider } from "./logos";
 import { shapesProvider } from "./shapes";
 
 const defaultProviders: StickerProvider[] = [
 	logosProvider,
-	flagsProvider,
+	emojiProvider,
+	iconsProvider,
 	shapesProvider,
+	flagsProvider,
 ];
 
 export function registerDefaultStickerProviders({

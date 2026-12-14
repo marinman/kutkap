@@ -10,6 +10,7 @@ import {
 	HeadphonesIcon,
 	MagicWand05Icon,
 	TextIcon,
+	Image02Icon,
 	Settings01Icon,
 	SlidersHorizontalIcon,
 	ColorsIcon,
@@ -25,6 +26,7 @@ export const TAB_KEYS = [
 	"sounds",
 	"text",
 	"stickers",
+	"backgrounds",
 	"effects",
 	"transitions",
 	"captions",
@@ -65,6 +67,10 @@ export const tabs = {
 	stickers: {
 		icon: createHugeiconsIcon({ icon: Happy01Icon }),
 		label: "Stickers",
+	},
+	backgrounds: {
+		icon: createHugeiconsIcon({ icon: Image02Icon }),
+		label: "Backgrounds",
 	},
 	effects: {
 		icon: createHugeiconsIcon({ icon: MagicWand05Icon }),
